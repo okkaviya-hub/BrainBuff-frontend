@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>BrainBuff</title>
+  <script>
+    // Redirect based on whether user is already logged in
+    const token = localStorage.getItem("bb_token");
+    if (token) {
+      window.location.href = "dashboard.html";
+    } else {
+      window.location.href = "login.html";
+    }
+  </script>
+</head>
+<body>
+</body>
+</html>

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cognitive Exercises - BrainBuff</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <div id="bb-error-banner"></div>
+  <div id="bb-toast-stack" class="bb-toast-stack"></div>
+  <div id="bb-navbar"></div>
+
+  <div class="bb-page">
+    <div class="bb-page-header">
+      <h2>Cognitive Exercises</h2>
+      <button class="btn btn-bb-primary" id="add-exercise-btn">
+        <i class="bi bi-plus-lg"></i> Add Exercise
+      </button>
+    </div>
+
+    <div id="search-filter-bar-container"></div>
+
+    <div class="bb-card">
+      <div id="exercise-list-container">
+        <p class="text-muted">Loading exercises...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Add / Edit Exercise Modal ===================== -->
+  <div class="modal fade" id="exerciseFormModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content bb-modal">
+        <div class="modal-header">
+          <h4 class="modal-title bb-modal-title" id="exercise-form-title">Add Exercise</h4>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form id="exercise-form">
+            <input type="hidden" id="exercise-id-input">
+
+            <div class="mb-3">
+              <label class="form-label">Title *</label>
+              <input type="text" class="form-control" id="exercise-title-input" placeholder="e.g. Focus Stream" required>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Description</label>
+              <textarea class="form-control" id="exercise-description-input" rows="2" placeholder="Brief description"></textarea>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Type *</label>
+              <select class="form-select" id="exercise-type-input" required>
+                <option value="MEMORY">MEMORY</option>
+                <option value="ATTENTION">ATTENTION</option>
+                <option value="LOGIC">LOGIC</option>
+              </select>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Difficulty Level (1-5) *</label>
+              <input type="number" class="form-control" id="exercise-difficulty-input" min="1" max="5" value="1" required>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Instructions</label>
+              <textarea class="form-control" id="exercise-instructions-input" rows="3" placeholder="Step-by-step instructions"></textarea>
+            </div>
+
+            <div id="exercise-form-error" class="text-danger small mb-2"></div>
+
+            <button type="submit" class="btn btn-bb-primary w-100">Save Exercise</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Training Session Modal ===================== -->
+  <div class="modal fade" id="trainingSessionModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content bb-modal text-center">
+        <div class="modal-header">
+          <h4 class="modal-title bb-modal-title" id="session-exercise-title">Training Session</h4>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="session-ready-view">
+            <p class="text-muted">Get ready to begin the exercise.</p>
+            <button class="btn btn-bb-primary" id="session-start-btn">Start</button>
+          </div>
+
+          <div id="session-active-view" style="display:none;">
+            <div class="bb-timer-display" id="session-timer">30</div>
+            <p class="text-muted">Exercise in progress...</p>
+            <button class="btn btn-bb-danger" id="session-finish-btn">Finish Early</button>
+          </div>
+
+          <div id="session-completed-view" style="display:none;">
+            <i class="bi bi-check-circle-fill text-success" style="font-size:2.5rem;"></i>
+            <p class="mt-2">Session complete! Results recorded.</p>
+            <button class="btn btn-bb-primary" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script src="js/api.js"></script>
+  <script src="js/authService.js"></script>
+  <script src="js/errorHandler.js"></script>
+  <script src="js/uiHelpers.js"></script>
+  <script src="js/navbar.js"></script>
+  <script src="js/exerciseService.js"></script>
+  <script src="js/sessionService.js"></script>
+
+  <script>
+    authService.requireAuth();
+    renderNavbar("exercises");
+
+    const user = authService.getCurrentUser();
+    const isArchitect = user && user.role === "SYSTEM_ARCHITECT";
+
+    // Only System Architects can add/delete exercises
+    document.getElementById("add-exercise-btn").style.display = isArchitect ? "inline-block" : "none";
+
+    let exercises = [];
+
+    const listContainer = document.getElementById("exercise-list-container");
+
+    document.getElementById("search-filter-bar-container").innerHTML =
+      searchFilterBarHtml("exercise-search", "exercise-filter", ["MEMORY", "ATTENTION", "LOGIC"]);
+
+    async function fetchExercises() {
+      listContainer.innerHTML = `<p class="text-muted">Loading exercises...</p>`;
+      try {
+        const data = await exerciseService.getAll();
+        exercises = data.content || data;
+        renderExerciseList(exercises);
+      } catch (err) {
+        showErrorBanner(extractErrorMessage(err));
+        listContainer.innerHTML = emptyStateHtml("Unable to load exercises.");
+      }
+    }
+
+    function renderExerciseList(list) {
+      if (!list || list.length === 0) {
+        listContainer.innerHTML = emptyStateHtml("No exercises available yet.");
+        return;
+      }
+
+      const typeBadge = (type) => {
+        const cls = type === "MEMORY" ? "badge-type-memory" : type === "ATTENTION" ? "badge-type-attention" : "badge-type-logic";
+        return `<span class="badge ${cls}">${type}</span>`;
+      };
+
+      const rows = list.map(ex => `
+        <tr>
+          <td>${ex.title}</td>
+          <td>${typeBadge(ex.exerciseType)}</td>
+          <td>Level ${ex.difficultyLevel}</td>
+          <td>
+            <button class="btn btn-bb-primary btn-sm start-btn" data-id="${ex.id}">Start</button>
+            ${isArchitect ? `<button class="btn btn-bb-danger btn-sm delete-btn" data-id="${ex.id}">Delete</button>` : ""}
+          </td>
+        </tr>
+      `).join("");
+
+      listContainer.innerHTML = `
+        <table class="table bb-table">
+          <thead>
+            <tr><th>Title</th><th>Type</th><th>Difficulty</th><th>Actions</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+
+      document.querySelectorAll(".start-btn").forEach(btn => {
+        btn.addEventListener("click", () => openTrainingSession(btn.dataset.id));
+      });
+
+      document.querySelectorAll(".delete-btn").forEach(btn => {
+        btn.addEventListener("click", () => deleteExercise(btn.dataset.id));
+      });
+    }
+
+    // ---------------- Search + Filter ----------------
+    document.addEventListener("input", (e) => {
+      if (e.target.id === "exercise-search" || e.target.id === "exercise-filter") {
+        applyFilters();
+      }
+    });
+
+    function applyFilters() {
+      const searchTerm = (document.getElementById("exercise-search")?.value || "").toLowerCase();
+      const typeFilter = document.getElementById("exercise-filter")?.value || "";
+
+      const filtered = exercises.filter(ex => {
+        const matchesSearch = ex.title.toLowerCase().includes(searchTerm);
+        const matchesType = !typeFilter || ex.exerciseType === typeFilter;
+        return matchesSearch && matchesType;
+      });
+
+      renderExerciseList(filtered);
+    }
+
+    // ---------------- Add Exercise ----------------
+    const exerciseFormModal = new bootstrap.Modal(document.getElementById("exerciseFormModal"));
+    const exerciseForm = document.getElementById("exercise-form");
+    const exerciseFormError = document.getElementById("exercise-form-error");
+
+    document.getElementById("add-exercise-btn").addEventListener("click", () => {
+      exerciseForm.reset();
+      document.getElementById("exercise-id-input").value = "";
+      exerciseFormError.textContent = "";
+      exerciseFormModal.show();
+    });
+
+    exerciseForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      exerciseFormError.textContent = "";
+
+      const payload = {
+        title: document.getElementById("exercise-title-input").value.trim(),
+        description: document.getElementById("exercise-description-input").value.trim(),
+        exerciseType: document.getElementById("exercise-type-input").value,
+        difficultyLevel: parseInt(document.getElementById("exercise-difficulty-input").value, 10),
+        instructions: document.getElementById("exercise-instructions-input").value.trim()
+      };
+
+      try {
+        await exerciseService.create(payload);
+        exerciseFormModal.hide();
+        showToast("Exercise added successfully!", "success");
+        fetchExercises();
+      } catch (err) {
+        exerciseFormError.textContent = extractErrorMessage(err);
+      }
+    });
+
+    async function deleteExercise(id) {
+      if (!window.confirm("Delete this exercise?")) return;
+      try {
+        await exerciseService.remove(id);
+        showToast("Exercise deleted.", "success");
+        fetchExercises();
+      } catch (err) {
+        showErrorBanner(extractErrorMessage(err));
+      }
+    }
+
+    // ---------------- Training Session (READY -> ACTIVE -> COMPLETED) ----------------
+    const trainingSessionModal = new bootstrap.Modal(document.getElementById("trainingSessionModal"));
+    let currentExercise = null;
+    let timerInterval = null;
+    let secondsLeft = 30;
+    let sessionStartTime = null;
+
+    function openTrainingSession(id) {
+      currentExercise = exercises.find(ex => String(ex.id) === String(id));
+      if (!currentExercise) return;
+
+      document.getElementById("session-exercise-title").textContent = currentExercise.title;
+      showSessionView("ready");
+      trainingSessionModal.show();
+    }
+
+    function showSessionView(state) {
+      document.getElementById("session-ready-view").style.display = state === "ready" ? "block" : "none";
+      document.getElementById("session-active-view").style.display = state === "active" ? "block" : "none";
+      document.getElementById("session-completed-view").style.display = state === "completed" ? "block" : "none";
+    }
+
+    document.getElementById("session-start-btn").addEventListener("click", () => {
+      showSessionView("active");
+      secondsLeft = 30;
+      sessionStartTime = Date.now();
+      document.getElementById("session-timer").textContent = secondsLeft;
+
+      timerInterval = setInterval(() => {
+        secondsLeft--;
+        document.getElementById("session-timer").textContent = secondsLeft;
+        if (secondsLeft <= 0) {
+          finishSession();
+        }
+      }, 1000);
+    });
+
+    document.getElementById("session-finish-btn").addEventListener("click", finishSession);
+
+    async function finishSession() {
+      clearInterval(timerInterval);
+      const completionTimeMs = Date.now() - sessionStartTime;
+
+      const payload = {
+        exerciseId: currentExercise.id,
+        rawScore: Math.floor(Math.random() * 100),
+        completionTimeMs: completionTimeMs,
+        accuracyRate: Math.floor(Math.random() * 100)
+      };
+
+      try {
+        await sessionService.submit(payload);
+      } catch (err) {
+        showErrorBanner(extractErrorMessage(err));
+      }
+
+      showSessionView("completed");
+    }
+
+    fetchExercises();
+  </script>
+</body>
+</html>
