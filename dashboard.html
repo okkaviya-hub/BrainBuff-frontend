@@ -103,7 +103,7 @@
 
         let rows = sessions.map(s => `
           <tr>
-            <td>${s.exerciseName || s.exercise?.title || "Exercise #" + s.exercise_id}</td>
+            <td>${s.exerciseName || s.exercise?.title || "Exercise #" + s.exerciseId}</td>
             <td>${s.rawScore ?? "-"}</td>
             <td>${s.accuracyRate != null ? s.accuracyRate + "%" : "-"}</td>
             <td>${s.timestamp ? new Date(s.timestamp).toLocaleString() : "-"}</td>

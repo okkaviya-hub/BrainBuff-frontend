@@ -301,13 +301,15 @@
       clearInterval(timerInterval);
       const completionTimeMs = Date.now() - sessionStartTime;
 
-      const payload = {
-        exerciseId: currentExercise.id,
-        rawScore: Math.floor(Math.random() * 100),
-        completionTimeMs: completionTimeMs,
-        accuracyRate: Math.floor(Math.random() * 100)
-      };
+      const user = JSON.parse(localStorage.getItem("bb_user"));
 
+const payload = {
+    traineeId: user.userId,
+    exerciseId: currentExercise.id,
+    rawScore: Math.floor(Math.random() * 100),
+    completionTimeMs: completionTimeMs,
+    accuracyRate: Math.floor(Math.random() * 100)
+};
       try {
         await sessionService.submit(payload);
       } catch (err) {
